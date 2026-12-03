@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bondihora-v18';
+const CACHE_NAME = 'bondihora-v19';
 
 const STATIC_ASSETS = [
   '/',
@@ -13,6 +13,7 @@ const STATIC_ASSETS = [
   '/js/data.js',
   '/js/scheduleEngine.js',
   '/js/alarmEngine.js',
+  '/js/rim11Tracker.js',
   '/js/changelog.js',
   '/js/i18n.js',
   '/js/app.js'

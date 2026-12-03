@@ -1768,3 +1768,409 @@ tr:hover .btn-alarm-trigger.icon-only,
     font-size: 0.85rem;
   }
 }
+
+/* ==========================================================================
+   PANEL EXPERIMENTAL GPS Y RECORRIDO SERGI / RIM 11
+   ========================================================================== */
+
+.rim11-gps-panel {
+  background: var(--surface-card);
+  border: 1.5px solid rgba(15, 118, 110, 0.35);
+  border-left: 4px solid #0f766e;
+  border-radius: var(--radius-lg);
+  padding: 1.15rem 1.25rem;
+  margin-bottom: 1.25rem;
+  box-shadow: var(--shadow-md);
+}
+
+[data-theme="dark"] .rim11-gps-panel {
+  border-color: rgba(45, 212, 191, 0.3);
+  border-left-color: #14b8a6;
+}
+
+.rim11-gps-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 0.45rem;
+}
+
+.rim11-gps-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.rim11-gps-title-row h3 {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--neutral-900);
+  margin: 0;
+}
+
+.rim11-beta-badge {
+  display: inline-block;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  background: rgba(15, 118, 110, 0.14);
+  color: #0f766e;
+  border: 1px solid rgba(15, 118, 110, 0.3);
+}
+
+[data-theme="dark"] .rim11-beta-badge {
+  background: rgba(20, 184, 166, 0.16);
+  color: #5eead4;
+  border-color: rgba(94, 234, 212, 0.35);
+}
+
+.rim11-jump-map-btn {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  color: var(--neutral-700);
+  padding: 0.32rem 0.7rem;
+  border-radius: var(--radius-md);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.rim11-jump-map-btn:hover {
+  border-color: #0f766e;
+  color: #0f766e;
+  background: rgba(15, 118, 110, 0.06);
+}
+
+[data-theme="dark"] .rim11-jump-map-btn:hover {
+  border-color: #5eead4;
+  color: #5eead4;
+}
+
+.rim11-gps-desc {
+  font-size: 0.85rem;
+  color: var(--neutral-600);
+  margin: 0 0 0.85rem 0;
+  line-height: 1.45;
+}
+
+.rim11-gps-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: stretch;
+}
+
+.rim11-btn-gps {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  background: #0f766e;
+  color: #ffffff;
+  border: none;
+  border-radius: var(--radius-md);
+  padding: 0.6rem 1.05rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), transform var(--transition-fast);
+  white-space: nowrap;
+}
+
+.rim11-btn-gps:hover {
+  background: #0d5e58;
+  transform: translateY(-1px);
+}
+
+.rim11-btn-gps:disabled {
+  opacity: 0.65;
+  cursor: wait;
+  transform: none;
+}
+
+.rim11-select-wrap {
+  flex: 1;
+  min-width: 220px;
+}
+
+.rim11-stop-select {
+  width: 100%;
+  height: 100%;
+  background: var(--neutral-50);
+  color: var(--neutral-900);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.55rem 0.85rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+[data-theme="dark"] .rim11-stop-select {
+  background: rgba(15, 23, 42, 0.7);
+  color: #f1f5f9;
+}
+
+.rim11-gps-status {
+  margin-top: 0.75rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-md);
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.rim11-gps-status.status-at-stop {
+  background: rgba(16, 185, 129, 0.12);
+  color: #065f46;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+[data-theme="dark"] .rim11-gps-status.status-at-stop {
+  color: #6ee7b7;
+}
+
+.rim11-gps-status.status-nearby {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1e40af;
+  border: 1px solid rgba(37, 99, 235, 0.3);
+}
+
+[data-theme="dark"] .rim11-gps-status.status-nearby {
+  color: #93c5fd;
+}
+
+.rim11-gps-status.status-far,
+.rim11-gps-status.status-error {
+  background: rgba(217, 119, 6, 0.12);
+  color: #92400e;
+  border: 1px solid rgba(217, 119, 6, 0.35);
+}
+
+[data-theme="dark"] .rim11-gps-status.status-far,
+[data-theme="dark"] .rim11-gps-status.status-error {
+  color: #fcd34d;
+}
+
+.rim11-eta-card {
+  margin-top: 0.85rem;
+  padding: 0.95rem 1.05rem;
+  border-radius: var(--radius-md);
+  background: var(--neutral-50);
+  border: 1px solid var(--border-color);
+}
+
+[data-theme="dark"] .rim11-eta-card {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.rim11-eta-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.rim11-stop-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.rim11-stop-name {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--neutral-900);
+}
+
+.rim11-stop-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.rim11-pill {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.14rem 0.5rem;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background: var(--surface-card);
+  color: var(--neutral-700);
+}
+
+.rim11-pill-garita {
+  background: rgba(15, 118, 110, 0.12);
+  color: #0f766e;
+  border-color: rgba(15, 118, 110, 0.3);
+}
+
+[data-theme="dark"] .rim11-pill-garita {
+  color: #5eead4;
+}
+
+.rim11-pill-transit {
+  background: rgba(16, 185, 129, 0.18);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+[data-theme="dark"] .rim11-pill-transit {
+  color: #6ee7b7;
+}
+
+.rim11-eta-big {
+  text-align: right;
+}
+
+.rim11-eta-wait {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #0f766e;
+  line-height: 1.15;
+}
+
+[data-theme="dark"] .rim11-eta-wait {
+  color: #2dd4bf;
+}
+
+.rim11-eta-clock {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--neutral-600);
+  margin-top: 0.15rem;
+}
+
+.rim11-eta-meta {
+  margin-top: 0.65rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--neutral-600);
+}
+
+.rim11-next-list {
+  margin-top: 0.65rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.rim11-next-chip {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.28rem 0.6rem;
+  border-radius: 6px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-color);
+  color: var(--neutral-700);
+}
+
+.rim11-alt-stop-btn {
+  background: transparent;
+  border: 1px solid currentColor;
+  color: inherit;
+  border-radius: 4px;
+  padding: 0.18rem 0.5rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.map-route-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem;
+  margin-top: 0.85rem;
+  padding: 0.65rem 0.9rem;
+  background: var(--neutral-50);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--neutral-700);
+}
+
+[data-theme="dark"] .map-route-legend {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.legend-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  display: inline-block;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+.legend-dot.terminal { background: #0f4c3a; width: 13px; height: 13px; }
+.legend-dot.garita { background: #0f766e; }
+.legend-dot.parada { background: #2563eb; width: 9px; height: 9px; }
+.legend-dot.user { background: #ef4444; }
+.legend-dot.bus { background: #f59e0b; }
+
+.rim11-map-active #terminal-map {
+  height: 430px;
+}
+
+.rim11-user-pulse {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ef4444;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.3);
+}
+
+.rim11-stop-popup-btn {
+  display: inline-block;
+  margin-top: 0.35rem;
+  background: #0f766e;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 0.38rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rim11-stop-popup-btn:hover {
+  background: #0d5e58;
+}
+
+@media (max-width: 640px) {
+  .rim11-eta-big {
+    text-align: left;
+  }
+  .rim11-map-active #terminal-map {
+    height: 360px;
+  }
+}

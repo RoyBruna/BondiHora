@@ -33,4 +33,5 @@ Este proyecto es una aplicación web rápida y sencilla para consultar los horar
 -1.9.2: UI/UX Fix.
 -1.9.3: pequeños cambios.
 -1.9.4: Fix en el cache.
+-1.9.5: Modo experimental, prueba de desarrollo (recorridosen el mapa y estimación de llegada)
 ```

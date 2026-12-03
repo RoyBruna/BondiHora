@@ -25,6 +25,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   let currentFilter = 'all';
   let mapInstance = null;
   let mapTileLayer = null;
+  let terminalsLayerGroup = null;
+  let rim11LayerGroup = null;
+  let currentMapMode = 'terminals';
+  let rim11ActiveCircuit = 'por_vencedora';
+  let rim11CircuitPinnedByUser = false;
+  let rim11SelectedStopId = null;
+  let rim11UserGps = null;
+  let rim11RefreshTimer = null;
 
   const TERMINAL_LOCATIONS = [
     { id: 'tupungato', name: 'Tupungato', desc: 'Terminal de Ómnibus de Tupungato', lat: -33.36608420003635, lng: -69.14787273564028, url: 'https://maps.app.goo.gl/zGyChAWt2tQDAA1b9' },
@@ -47,10 +55,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     populateCitySelects();
     setupClock();
     setupTheme();
+    initMap();
+    setupRim11TrackerUI();
     setupEventListeners();
     setupAlarmModalListeners();
+    applyUrlDeepLink();
     renderResults();
-    initMap();
     fetchAndRenderAlerts();
     setupChangelog();
     setupDonateModal();
@@ -579,6 +589,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (origin === destination) {
       showSameCityWarning();
+      syncRim11Experience();
       return;
     }
 
@@ -587,6 +598,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       renderTimetable();
     }
+
+    syncRim11Experience();
   }
 
   function showSameCityWarning() {
@@ -854,7 +867,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  // MAPA INTERACTIVO DE TERMINALES (Leaflet.js)
+  // MAPA INTERACTIVO DE TERMINALES Y RECORRIDO SERGI / RIM 11 (Leaflet.js)
 
   function initMap() {
     const mapElement = document.getElementById('terminal-map');
@@ -863,6 +876,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     mapInstance = L.map('terminal-map', {
       scrollWheelZoom: false
     }).setView([-33.35, -69.0], 9);
+
+    terminalsLayerGroup = L.layerGroup().addTo(mapInstance);
+    rim11LayerGroup = L.layerGroup();
 
     updateMapTiles();
     populateMapChips();
@@ -900,6 +916,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function addTerminalMarkers() {
+    if (!terminalsLayerGroup) return;
+    terminalsLayerGroup.clearLayers();
+
     TERMINAL_LOCATIONS.forEach(term => {
       const gmapsUrl = term.url || `https://www.google.com/maps/search/?api=1&query=${term.lat},${term.lng}`;
       const popupHtml = `
@@ -922,7 +941,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
 
       L.marker([term.lat, term.lng], { icon: customIcon })
-        .addTo(mapInstance)
+        .addTo(terminalsLayerGroup)
         .bindPopup(popupHtml);
     });
   }
@@ -946,6 +965,551 @@ document.addEventListener('DOMContentLoaded', async () => {
         mapInstance.flyTo([lat, lng], 13, { duration: 1.2 });
       });
     });
+  }
+
+  // --- MODO EXPERIMENTAL: RECORRIDO EN MAPA + GPS PARA SERGI / RIM 11 ---
+
+  function isRim11Active() {
+    return selectOrigin && selectDestination &&
+      selectOrigin.value === 'tupungato' &&
+      selectDestination.value === 'rim11' &&
+      typeof window.Rim11Tracker !== 'undefined';
+  }
+
+  function setupRim11TrackerUI() {
+    const gpsBtn = document.getElementById('btn-rim11-gps');
+    const stopSelect = document.getElementById('rim11-stop-select');
+    const jumpMapBtn = document.getElementById('btn-rim11-jump-map');
+
+    if (gpsBtn) {
+      gpsBtn.addEventListener('click', requestRim11GpsLocation);
+    }
+
+    if (stopSelect) {
+      stopSelect.addEventListener('change', () => {
+        if (!stopSelect.value) {
+          rim11SelectedStopId = null;
+          rim11UserGps = null;
+          hideRim11GpsStatus();
+          renderRim11EtaCard();
+          renderRim11Map(false);
+          return;
+        }
+        rim11UserGps = null;
+        hideRim11GpsStatus();
+        selectRim11Stop(stopSelect.value, true);
+      });
+    }
+
+    if (jumpMapBtn) {
+      jumpMapBtn.addEventListener('click', () => {
+        const mapSec = document.getElementById('map-section');
+        if (mapSec) mapSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+
+    window.selectRim11Stop = (stopId) => {
+      rim11UserGps = null;
+      hideRim11GpsStatus();
+      selectRim11Stop(stopId, false);
+    };
+  }
+
+  // Permite abrir directamente ?dest=rim11&stop=<slug> (util para demos con QR en garitas)
+  function applyUrlDeepLink() {
+    const params = new URLSearchParams(window.location.search);
+    const dest = params.get('dest');
+    const stopParam = params.get('stop');
+    if (dest === 'rim11') {
+      const rimCard = document.querySelector('.dest-card[data-dest="rim11"]');
+      if (rimCard) rimCard.click();
+      if (stopParam) {
+        rim11SelectedStopId = stopParam;
+      }
+    }
+  }
+
+  function syncRim11Experience() {
+    const panel = document.getElementById('rim11-gps-panel');
+    const mapSection = document.getElementById('map-section');
+    const mapTitle = document.getElementById('map-section-title');
+    const mapSubtitle = document.getElementById('map-section-subtitle');
+    const legend = document.getElementById('map-route-legend');
+
+    if (!isRim11Active()) {
+      if (panel) panel.style.display = 'none';
+      if (rim11RefreshTimer) {
+        clearInterval(rim11RefreshTimer);
+        rim11RefreshTimer = null;
+      }
+      if (currentMapMode === 'rim11') {
+        currentMapMode = 'terminals';
+        rim11CircuitPinnedByUser = false;
+        if (mapSection) mapSection.classList.remove('rim11-map-active');
+        if (mapTitle) mapTitle.textContent = 'Ubicación de Terminales y Paradas';
+        if (mapSubtitle) {
+          mapSubtitle.textContent = 'Explora en el mapa interactivo la ubicación exacta de las terminales y puntos de salida del Valle de Uco y Mendoza.';
+        }
+        if (legend) legend.style.display = 'none';
+        if (mapInstance) {
+          if (rim11LayerGroup) mapInstance.removeLayer(rim11LayerGroup);
+          if (terminalsLayerGroup) terminalsLayerGroup.addTo(mapInstance);
+          populateMapChips();
+          mapInstance.setView([-33.35, -69.0], 9);
+          setTimeout(() => mapInstance.invalidateSize(), 200);
+        }
+      }
+      return;
+    }
+
+    if (panel) panel.style.display = 'block';
+
+    const enteringRouteMode = currentMapMode !== 'rim11';
+    if (enteringRouteMode && !rim11CircuitPinnedByUser) {
+      const upcoming = ScheduleEngine.getNextDepartures('tupungato', 'rim11', new Date(), 'all');
+      if (upcoming.length > 0) {
+        rim11ActiveCircuit = Rim11Tracker.classifyVia(upcoming[0].via);
+      }
+    }
+
+    currentMapMode = 'rim11';
+    if (mapSection) mapSection.classList.add('rim11-map-active');
+    if (mapTitle) {
+      mapTitle.innerHTML = 'Recorrido Sergi / RIM 11 <span class="rim11-beta-badge" style="margin-left: 6px; vertical-align: middle;">EXPERIMENTAL</span>';
+    }
+    if (mapSubtitle) {
+      mapSubtitle.textContent = 'Tocá cualquier garita o parada en el mapa para calcular cuánto tarda en pasar el colectivo. Podés alternar entre los dos caminos del circuito.';
+    }
+
+    populateRim11StopSelect();
+    populateRim11MapChips();
+    renderRim11EtaCard();
+    renderRim11Map(enteringRouteMode);
+
+    if (!rim11RefreshTimer) {
+      rim11RefreshTimer = setInterval(() => {
+        if (isRim11Active()) {
+          renderRim11EtaCard();
+          renderRim11Map(false);
+        }
+      }, 30000);
+    }
+  }
+
+  function populateRim11StopSelect() {
+    const sel = document.getElementById('rim11-stop-select');
+    if (!sel || !window.Rim11Tracker) return;
+    const stops = Rim11Tracker.getBoardableStops(rim11ActiveCircuit);
+    const typeLabel = { terminal: 'Terminal', garita: 'Garita', parada: 'Parada' };
+
+    sel.innerHTML = '<option value="">O elegí una garita / parada manualmente...</option>' +
+      stops.map(s => {
+        const tag = typeLabel[s.type] || 'Parada';
+        return `<option value="${s.id}">${s.index + 1}. ${s.name} [${tag}] (+${s.offsetMin} min)</option>`;
+      }).join('');
+
+    if (rim11SelectedStopId && stops.some(s => s.id === rim11SelectedStopId)) {
+      sel.value = rim11SelectedStopId;
+    }
+  }
+
+  function populateRim11MapChips() {
+    const chipContainer = document.getElementById('map-chip-list');
+    if (!chipContainer || !window.Rim11Tracker) return;
+
+    const cVenc = Rim11Tracker.CIRCUITS.por_vencedora;
+    const cRim = Rim11Tracker.CIRCUITS.por_rim11;
+
+    chipContainer.innerHTML = `
+      <button type="button" class="chip-btn ${rim11ActiveCircuit === 'por_vencedora' ? 'active' : ''}" data-circuit="por_vencedora">
+        <span style="color:${cVenc.color};font-size:1.05em;">●</span> ${cVenc.label} (${cVenc.distanceKm} km)
+      </button>
+      <button type="button" class="chip-btn ${rim11ActiveCircuit === 'por_rim11' ? 'active' : ''}" data-circuit="por_rim11">
+        <span style="color:${cRim.color};font-size:1.05em;">●</span> ${cRim.label} (${cRim.distanceKm} km)
+      </button>
+      <button type="button" class="chip-btn" id="chip-rim11-gps">
+        📍 Mi GPS
+      </button>
+      <button type="button" class="chip-btn" id="chip-rim11-fit">
+        Centrar recorrido
+      </button>
+    `;
+
+    chipContainer.querySelectorAll('[data-circuit]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        rim11ActiveCircuit = btn.dataset.circuit;
+        rim11CircuitPinnedByUser = true;
+        if (rim11UserGps) {
+          const match = Rim11Tracker.findNearestStop(rim11UserGps.lat, rim11UserGps.lng, rim11ActiveCircuit);
+          rim11SelectedStopId = match.stop.id;
+          showRim11ProximityStatus(match);
+        } else if (rim11SelectedStopId) {
+          const prevStops = Rim11Tracker.getBoardableStops(rim11ActiveCircuit);
+          if (!prevStops.some(s => s.id === rim11SelectedStopId)) {
+            rim11SelectedStopId = null;
+          }
+        }
+        populateRim11StopSelect();
+        populateRim11MapChips();
+        renderRim11EtaCard();
+        renderRim11Map(true);
+      });
+    });
+
+    const chipGps = document.getElementById('chip-rim11-gps');
+    if (chipGps) chipGps.addEventListener('click', requestRim11GpsLocation);
+
+    const chipFit = document.getElementById('chip-rim11-fit');
+    if (chipFit) chipFit.addEventListener('click', () => renderRim11Map(true));
+  }
+
+  function selectRim11Stop(stopId, flyToStop) {
+    const stop = Rim11Tracker.getStopById(stopId, rim11ActiveCircuit);
+    if (!stop) return;
+    rim11SelectedStopId = stop.id;
+    const sel = document.getElementById('rim11-stop-select');
+    if (sel) sel.value = stop.id;
+
+    renderRim11EtaCard();
+    renderRim11Map(false);
+
+    if (flyToStop && mapInstance) {
+      mapInstance.flyTo([stop.lat, stop.lng], 15, { duration: 0.9 });
+    }
+  }
+
+  function hideRim11GpsStatus() {
+    const el = document.getElementById('rim11-gps-status');
+    if (el) {
+      el.style.display = 'none';
+      el.innerHTML = '';
+    }
+  }
+
+  function showRim11ProximityStatus(match) {
+    const el = document.getElementById('rim11-gps-status');
+    if (!el) return;
+
+    const distText = match.distanceMeters >= 1000
+      ? `${(match.distanceMeters / 1000).toFixed(1)} km`
+      : `${match.distanceMeters} m`;
+
+    el.className = 'rim11-gps-status';
+    let msg = '';
+    if (match.proximity === 'at_stop') {
+      el.classList.add('status-at-stop');
+      msg = `📍 Ubicación detectada en <strong>${match.stop.name}</strong> (a ${distText}).`;
+    } else if (match.proximity === 'nearby') {
+      el.classList.add('status-nearby');
+      msg = `📍 Parada más cercana: <strong>${match.stop.name}</strong> (a ${distText} · ~${match.walkingMinutes} min caminando).`;
+    } else {
+      el.classList.add('status-far');
+      msg = `⚠️ Estás a <strong>${distText}</strong> del recorrido. Referencia calculada desde la parada más cercana (<strong>${match.stop.name}</strong>); podés elegir otra manualmente.`;
+    }
+
+    let altHtml = '';
+    if (match.alternateStop) {
+      altHtml = `<button type="button" class="rim11-alt-stop-btn" id="btn-rim11-alt-stop">Cambiar a ${match.alternateStop.name}</button>`;
+    }
+
+    el.innerHTML = `<span>${msg}</span>${altHtml}`;
+    el.style.display = 'flex';
+
+    const altBtn = document.getElementById('btn-rim11-alt-stop');
+    if (altBtn && match.alternateStop) {
+      altBtn.addEventListener('click', () => {
+        rim11SelectedStopId = match.alternateStop.id;
+        const sel = document.getElementById('rim11-stop-select');
+        if (sel) sel.value = match.alternateStop.id;
+        renderRim11EtaCard();
+        renderRim11Map(false);
+      });
+    }
+  }
+
+  function requestRim11GpsLocation() {
+    const gpsBtn = document.getElementById('btn-rim11-gps');
+    const gpsLabel = document.getElementById('btn-rim11-gps-label');
+    const statusEl = document.getElementById('rim11-gps-status');
+
+    if (!('geolocation' in navigator)) {
+      if (statusEl) {
+        statusEl.className = 'rim11-gps-status status-error';
+        statusEl.textContent = 'Tu navegador no soporta geolocalización. Elegí tu garita en la lista o en el mapa.';
+        statusEl.style.display = 'flex';
+      }
+      return;
+    }
+
+    if (gpsBtn) gpsBtn.disabled = true;
+    if (gpsLabel) gpsLabel.textContent = 'Buscando GPS...';
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (gpsBtn) gpsBtn.disabled = false;
+        if (gpsLabel) gpsLabel.textContent = 'Actualizar mi GPS';
+
+        rim11UserGps = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy
+        };
+
+        const match = Rim11Tracker.findNearestStop(rim11UserGps.lat, rim11UserGps.lng, rim11ActiveCircuit);
+        rim11SelectedStopId = match.stop.id;
+
+        const sel = document.getElementById('rim11-stop-select');
+        if (sel) sel.value = match.stop.id;
+
+        showRim11ProximityStatus(match);
+        renderRim11EtaCard();
+        renderRim11Map(false);
+
+        if (mapInstance) {
+          const bounds = L.latLngBounds([
+            [rim11UserGps.lat, rim11UserGps.lng],
+            [match.stop.lat, match.stop.lng]
+          ]);
+          mapInstance.fitBounds(bounds.pad(0.45), { maxZoom: 16 });
+        }
+      },
+      (err) => {
+        if (gpsBtn) gpsBtn.disabled = false;
+        if (gpsLabel) gpsLabel.textContent = 'Usar mi GPS';
+        if (statusEl) {
+          const errMsg = err.code === 1
+            ? 'Permiso de ubicación denegado. Podés elegir tu garita manualmente o tocándola en el mapa.'
+            : 'No se pudo obtener la señal GPS. Intentá de nuevo o elegí tu parada en el mapa.';
+          statusEl.className = 'rim11-gps-status status-error';
+          statusEl.textContent = errMsg;
+          statusEl.style.display = 'flex';
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+    );
+  }
+
+  function renderRim11EtaCard() {
+    const container = document.getElementById('rim11-eta-result');
+    if (!container || !window.Rim11Tracker) return;
+
+    if (!rim11SelectedStopId) {
+      container.innerHTML = '';
+      return;
+    }
+
+    const stop = Rim11Tracker.getStopById(rim11SelectedStopId, rim11ActiveCircuit);
+    if (!stop) {
+      container.innerHTML = '';
+      return;
+    }
+
+    const arrivals = Rim11Tracker.getStopArrivals(stop, new Date());
+    if (!arrivals.length) {
+      container.innerHTML = `
+        <div class="rim11-eta-card">
+          <div class="rim11-stop-name">${stop.name}</div>
+          <p class="rim11-eta-clock" style="margin-top: 6px;">No hay salidas registradas para esta parada.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const next = arrivals[0];
+    const following = arrivals.slice(1, 3);
+    const typeLabel = stop.type === 'garita' ? 'Garita con techo' : (stop.type === 'terminal' ? 'Terminal' : 'Parada');
+    const typeClass = stop.type === 'garita' ? 'rim11-pill-garita' : '';
+
+    const nextListHtml = following.length
+      ? `<div class="rim11-next-list">
+          ${following.map(f => `
+            <span class="rim11-next-chip">
+              Luego: <strong>~${f.estimatedPassTime} hs</strong> (${f.circuitLabel} · sal. ${f.departureTime})
+            </span>
+          `).join('')}
+        </div>`
+      : '';
+
+    container.innerHTML = `
+      <div class="rim11-eta-card">
+        <div class="rim11-eta-top">
+          <div class="rim11-stop-heading">
+            <div class="rim11-stop-name">${stop.name}</div>
+            <div class="rim11-stop-badges">
+              <span class="rim11-pill ${typeClass}">${typeLabel}</span>
+              <span class="rim11-pill">${next.circuitLabel}</span>
+              ${next.inTransit ? '<span class="rim11-pill rim11-pill-transit">● En camino ahora</span>' : ''}
+            </div>
+          </div>
+          <div class="rim11-eta-big">
+            <div class="rim11-eta-wait">Pasa ${next.waitLabel}</div>
+            <div class="rim11-eta-clock">Aprox. <strong>${next.estimatedPassTime} hs</strong>${next.isTomorrow ? ' (mañana)' : ''}</div>
+          </div>
+        </div>
+        <div class="rim11-eta-meta">
+          <span>Sale de Terminal: <strong>${next.departureTime} hs</strong> (+${next.offsetMin} min hasta esta parada)</span>
+          <span>Estimación experimental basada en horario y tramo vial</span>
+        </div>
+        ${nextListHtml}
+      </div>
+    `;
+  }
+
+  function renderRim11Map(fitBounds) {
+    if (!mapInstance || !rim11LayerGroup || !window.Rim11Tracker) return;
+
+    if (terminalsLayerGroup && mapInstance.hasLayer(terminalsLayerGroup)) {
+      mapInstance.removeLayer(terminalsLayerGroup);
+    }
+    if (!mapInstance.hasLayer(rim11LayerGroup)) {
+      rim11LayerGroup.addTo(mapInstance);
+    }
+    rim11LayerGroup.clearLayers();
+
+    const circuit = Rim11Tracker.CIRCUITS[rim11ActiveCircuit];
+    if (!circuit) return;
+
+    L.polyline(circuit.polyline, {
+      color: '#ffffff',
+      weight: 7,
+      opacity: 0.85,
+      lineJoin: 'round'
+    }).addTo(rim11LayerGroup);
+
+    const routeLine = L.polyline(circuit.polyline, {
+      color: circuit.color,
+      weight: 4.5,
+      opacity: 0.95,
+      lineJoin: 'round'
+    }).addTo(rim11LayerGroup);
+
+    // Flechas de direccion sobre el trazado para distinguir el sentido del circuito
+    const arrows = Rim11Tracker.getDirectionArrows(rim11ActiveCircuit, 8);
+    arrows.forEach(a => {
+      const arrowIcon = L.divIcon({
+        className: 'custom-map-pin',
+        html: `<div style="transform: rotate(${a.bearingDeg.toFixed(1)}deg); width: 16px; height: 16px; display: flex; align-items: center; justify-content: center;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="${circuit.color}" stroke="#ffffff" stroke-width="2">
+            <polygon points="12,2 21,20 12,15 3,20"/>
+          </svg>
+        </div>`,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8]
+      });
+      L.marker([a.lat, a.lng], { icon: arrowIcon, interactive: false }).addTo(rim11LayerGroup);
+    });
+
+    const boardableStops = Rim11Tracker.getBoardableStops(rim11ActiveCircuit);
+    boardableStops.forEach(stop => {
+      const isSelected = stop.id === rim11SelectedStopId;
+      let iconHtml = '';
+      let size = [16, 16];
+      let anchor = [8, 8];
+
+      if (stop.type === 'terminal') {
+        size = [28, 28];
+        anchor = [14, 14];
+        iconHtml = `<div style="width:28px;height:28px;border-radius:50%;background:#0f4c3a;border:3px solid ${isSelected ? '#facc15' : '#ffffff'};box-shadow:0 2px 6px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:800;">T</div>`;
+      } else if (stop.type === 'garita') {
+        size = isSelected ? [26, 26] : [20, 20];
+        anchor = [size[0] / 2, size[1] / 2];
+        iconHtml = `<div style="width:${size[0]}px;height:${size[1]}px;border-radius:5px;background:#0f766e;border:${isSelected ? '3px solid #facc15' : '2.5px solid #ffffff'};box-shadow:0 2px 6px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:800;">G</div>`;
+      } else {
+        size = isSelected ? [18, 18] : [13, 13];
+        anchor = [size[0] / 2, size[1] / 2];
+        iconHtml = `<div style="width:${size[0]}px;height:${size[1]}px;border-radius:50%;background:#2563eb;border:${isSelected ? '3px solid #facc15' : '2px solid #ffffff'};box-shadow:0 1px 4px rgba(0,0,0,0.35);"></div>`;
+      }
+
+      const stopArrivals = Rim11Tracker.getStopArrivals(stop, new Date());
+      const nextInfo = stopArrivals.length
+        ? `<p style="margin:4px 0 6px;font-weight:700;color:#0f766e;">Próximo: ~${stopArrivals[0].estimatedPassTime} hs (${stopArrivals[0].waitLabel})</p>`
+        : '';
+
+      const kindText = stop.type === 'garita' ? 'Garita con techo' : (stop.type === 'terminal' ? 'Terminal' : 'Parada');
+      const popupHtml = `
+        <div class="popup-content">
+          <h4>${stop.index + 1}. ${stop.name}</h4>
+          <p>${kindText} · +${stop.offsetMin} min desde Terminal (${stop.distKm} km)</p>
+          ${nextInfo}
+          <button type="button" class="rim11-stop-popup-btn" onclick="window.selectRim11Stop('${stop.id}')">
+            Elegir esta parada
+          </button>
+        </div>
+      `;
+
+      const marker = L.marker([stop.lat, stop.lng], {
+        icon: L.divIcon({
+          className: 'custom-map-pin',
+          html: iconHtml,
+          iconSize: size,
+          iconAnchor: anchor,
+          popupAnchor: [0, -anchor[1]]
+        }),
+        zIndexOffset: isSelected ? 600 : (stop.type === 'garita' ? 300 : 100)
+      }).addTo(rim11LayerGroup).bindPopup(popupHtml);
+
+      if (isSelected) {
+        marker.bindTooltip(`${stop.name} (+${stop.offsetMin} min)`, { direction: 'top', offset: [0, -anchor[1]] });
+      }
+    });
+
+    // Posicion estimada del colectivo si actualmente hay una unidad circulando segun horario
+    const activeBuses = Rim11Tracker.getEstimatedActiveBuses(new Date());
+    activeBuses.forEach(bus => {
+      if (bus.circuitId !== rim11ActiveCircuit) return;
+      const busIcon = L.divIcon({
+        className: 'custom-map-pin',
+        html: `<div style="width:28px;height:28px;border-radius:50%;background:#f59e0b;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;font-size:14px;">🚌</div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14]
+      });
+      L.marker([bus.lat, bus.lng], { icon: busIcon, zIndexOffset: 900 })
+        .addTo(rim11LayerGroup)
+        .bindPopup(`<div class="popup-content"><h4>Colectivo estimado en ruta</h4><p>Salida ${bus.departureTime} hs (${bus.circuitLabel}) · Hace ${bus.elapsedMin} min</p><p>Hacia: <strong>${bus.nextStop.name}</strong></p></div>`);
+    });
+
+    // Ubicacion del usuario + linea punteada hasta la parada mas cercana
+    if (rim11UserGps) {
+      const userIcon = L.divIcon({
+        className: 'custom-map-pin',
+        html: '<div class="rim11-user-pulse"></div>',
+        iconSize: [16, 16],
+        iconAnchor: [8, 8]
+      });
+      L.marker([rim11UserGps.lat, rim11UserGps.lng], { icon: userIcon, zIndexOffset: 800 })
+        .addTo(rim11LayerGroup)
+        .bindPopup('<div class="popup-content"><h4>Tu ubicación GPS</h4><p>Posición detectada en el dispositivo.</p></div>');
+
+      const selectedStop = Rim11Tracker.getStopById(rim11SelectedStopId, rim11ActiveCircuit);
+      if (selectedStop) {
+        L.polyline([[rim11UserGps.lat, rim11UserGps.lng], [selectedStop.lat, selectedStop.lng]], {
+          color: '#ef4444',
+          weight: 2.5,
+          dashArray: '6, 6',
+          opacity: 0.85
+        }).addTo(rim11LayerGroup);
+      }
+    }
+
+    const legend = document.getElementById('map-route-legend');
+    if (legend) {
+      legend.innerHTML = `
+        <span class="legend-item"><span class="legend-dot terminal"></span>Terminal</span>
+        <span class="legend-item"><span class="legend-dot garita"></span>Garita con techo</span>
+        <span class="legend-item"><span class="legend-dot parada"></span>Parada</span>
+        ${activeBuses.some(b => b.circuitId === rim11ActiveCircuit) ? '<span class="legend-item"><span class="legend-dot bus"></span>Colectivo estimado en ruta</span>' : ''}
+        ${rim11UserGps ? '<span class="legend-item"><span class="legend-dot user"></span>Tu GPS</span>' : ''}
+        <span class="legend-item" style="margin-left:auto;color:var(--neutral-500);">Circuito: ${circuit.distanceKm} km · ~${circuit.durationMin} min</span>
+      `;
+      legend.style.display = 'flex';
+    }
+
+    if (fitBounds) {
+      setTimeout(() => {
+        mapInstance.invalidateSize();
+        mapInstance.fitBounds(routeLine.getBounds().pad(0.08));
+      }, 120);
+    }
   }
 
   async function fetchWeather() {

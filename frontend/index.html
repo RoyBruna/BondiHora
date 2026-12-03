@@ -213,6 +213,42 @@
       </section>
 
 
+      <!-- Panel Experimental GPS + Recorrido exclusivo para Sergi / RIM 11 -->
+      <section id="rim11-gps-panel" class="rim11-gps-panel" style="display: none;" aria-label="Estimación GPS experimental Sergi RIM 11">
+        <div class="rim11-gps-header">
+          <div class="rim11-gps-title-row">
+            <span class="rim11-beta-badge">EXPERIMENTAL · DEMO</span>
+            <h3>¿Cuándo pasa el Sergi / RIM 11 por tu parada?</h3>
+          </div>
+          <button id="btn-rim11-jump-map" type="button" class="rim11-jump-map-btn">Ver recorrido en mapa ↓</button>
+        </div>
+
+        <p class="rim11-gps-desc">
+          Prueba exclusiva para el recorrido <strong>Sergi / RIM 11</strong>. Usá tu GPS en la parada o elegí una garita para calcular el tiempo estimado de paso según la salida oficial de Terminal.
+        </p>
+
+        <div class="rim11-gps-controls">
+          <button id="btn-rim11-gps" type="button" class="rim11-btn-gps">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
+              <circle cx="12" cy="12" r="8"></circle>
+            </svg>
+            <span id="btn-rim11-gps-label">Usar mi GPS</span>
+          </button>
+
+          <div class="rim11-select-wrap">
+            <label for="rim11-stop-select" class="sr-only">Elegir garita o parada</label>
+            <select id="rim11-stop-select" class="rim11-stop-select" aria-label="Elegir garita o parada de Sergi RIM 11">
+              <option value="">O elegí una garita / parada manualmente...</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="rim11-gps-status" class="rim11-gps-status" style="display: none;"></div>
+        <div id="rim11-eta-result" class="rim11-eta-result"></div>
+      </section>
+
       <div class="top-controls-bar">
         <div class="view-tabs">
           <button id="tab-upcoming" class="tab-btn active" aria-label="Ver próximas salidas" data-i18n="tab_upcoming">
@@ -283,11 +319,11 @@
         </div>
       </section>
 
-      <section class="map-section">
+      <section class="map-section" id="map-section">
         <div class="map-header">
           <div class="map-title-group">
-            <h2>Ubicación de Terminales y Paradas</h2>
-            <p>Explora en el mapa interactivo la ubicación exacta de las terminales y puntos de salida del Valle de Uco
+            <h2 id="map-section-title">Ubicación de Terminales y Paradas</h2>
+            <p id="map-section-subtitle">Explora en el mapa interactivo la ubicación exacta de las terminales y puntos de salida del Valle de Uco
               y Mendoza.</p>
           </div>
           <div class="map-chip-list" id="map-chip-list"></div>
@@ -295,6 +331,7 @@
         <div class="map-container">
           <div id="terminal-map"></div>
         </div>
+        <div id="map-route-legend" class="map-route-legend" style="display: none;"></div>
       </section>
 
     </div>
@@ -432,6 +469,7 @@
   <script src="js/data.js"></script>
   <script src="js/scheduleEngine.js"></script>
   <script src="js/alarmEngine.js"></script>
+  <script src="js/rim11Tracker.js"></script>
   <script src="js/app.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 </body>
