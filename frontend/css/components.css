@@ -1769,10 +1769,6 @@ tr:hover .btn-alarm-trigger.icon-only,
   }
 }
 
-/* ==========================================================================
-   PANEL EXPERIMENTAL GPS Y RECORRIDO SERGI / RIM 11
-   ========================================================================== */
-
 .rim11-gps-panel {
   background: var(--surface-card);
   border: 1.5px solid rgba(15, 118, 110, 0.35);
@@ -2033,6 +2029,16 @@ tr:hover .btn-alarm-trigger.icon-only,
   color: #6ee7b7;
 }
 
+.rim11-pill-window {
+  background: rgba(245, 158, 11, 0.18);
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+[data-theme="dark"] .rim11-pill-window {
+  color: #fcd34d;
+}
+
 .rim11-eta-big {
   text-align: right;
 }
@@ -2044,8 +2050,16 @@ tr:hover .btn-alarm-trigger.icon-only,
   line-height: 1.15;
 }
 
+.rim11-eta-wait.is-window {
+  color: #b45309;
+}
+
 [data-theme="dark"] .rim11-eta-wait {
   color: #2dd4bf;
+}
+
+[data-theme="dark"] .rim11-eta-wait.is-window {
+  color: #fbbf24;
 }
 
 .rim11-eta-clock {
@@ -2147,6 +2161,19 @@ tr:hover .btn-alarm-trigger.icon-only,
   background: #ef4444;
   border: 3px solid #ffffff;
   box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.3);
+}
+
+.rim11-bus-zone-pin {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(245, 158, 11, 0.92);
+  border: 2.5px dashed #ffffff;
+  box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
 }
 
 .rim11-stop-popup-btn {

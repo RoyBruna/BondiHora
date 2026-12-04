@@ -967,8 +967,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // --- MODO EXPERIMENTAL: RECORRIDO EN MAPA + GPS PARA SERGI / RIM 11 ---
-
   function isRim11Active() {
     return selectOrigin && selectDestination &&
       selectOrigin.value === 'tupungato' &&
@@ -1015,7 +1013,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
   }
 
-  // Permite abrir directamente ?dest=rim11&stop=<slug> (util para demos con QR en garitas)
   function applyUrlDeepLink() {
     const params = new URLSearchParams(window.location.search);
     const dest = params.get('dest');
@@ -1105,7 +1102,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     sel.innerHTML = '<option value="">O elegí una garita / parada manualmente...</option>' +
       stops.map(s => {
         const tag = typeLabel[s.type] || 'Parada';
-        return `<option value="${s.id}">${s.index + 1}. ${s.name} [${tag}] (+${s.offsetMin} min)</option>`;
+        const r = Rim11Tracker.getOffsetRange(s.offsetMin);
+        const offsetText = r.minOffset === r.maxOffset ? '+0 min' : `+${r.minOffset} a ${r.maxOffset} min`;
+        return `<option value="${s.id}">${s.index + 1}. ${s.name} [${tag}] (${offsetText})</option>`;
       }).join('');
 
     if (rim11SelectedStopId && stops.some(s => s.id === rim11SelectedStopId)) {
@@ -1324,11 +1323,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       ? `<div class="rim11-next-list">
           ${following.map(f => `
             <span class="rim11-next-chip">
-              Luego: <strong>~${f.estimatedPassTime} hs</strong> (${f.circuitLabel} · sal. ${f.departureTime})
+              Luego: <strong>${f.passWindowLabel}</strong> (${f.circuitLabel} · sal. ${f.departureTime})
             </span>
           `).join('')}
         </div>`
       : '';
+
+    const offsetMeta = next.minOffsetMin === next.maxOffsetMin
+      ? 'Salida desde Terminal'
+      : `+${next.minOffsetMin} a ${next.maxOffsetMin} min aprox. hasta esta parada`;
+
+    const statusBadge = next.inWindow
+      ? '<span class="rim11-pill rim11-pill-window">● En franja de paso</span>'
+      : (next.inTransit ? '<span class="rim11-pill rim11-pill-transit">● En camino</span>' : '');
+
+    const bigText = next.inWindow ? next.waitLabel : `Pasa ${next.waitLabel}`;
+    const clockPrefix = next.minOffsetMin === next.maxOffsetMin ? 'Salida aprox.' : 'Franja aprox.';
+    const footNote = next.inWindow
+      ? 'Mantenete en la parada: puede venir unos minutos adelantado o demorado.'
+      : 'Rango estimado según horario de salida y variación de tráfico.';
 
     container.innerHTML = `
       <div class="rim11-eta-card">
@@ -1338,17 +1351,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             <div class="rim11-stop-badges">
               <span class="rim11-pill ${typeClass}">${typeLabel}</span>
               <span class="rim11-pill">${next.circuitLabel}</span>
-              ${next.inTransit ? '<span class="rim11-pill rim11-pill-transit">● En camino ahora</span>' : ''}
+              ${statusBadge}
             </div>
           </div>
           <div class="rim11-eta-big">
-            <div class="rim11-eta-wait">Pasa ${next.waitLabel}</div>
-            <div class="rim11-eta-clock">Aprox. <strong>${next.estimatedPassTime} hs</strong>${next.isTomorrow ? ' (mañana)' : ''}</div>
+            <div class="rim11-eta-wait ${next.inWindow ? 'is-window' : ''}">${bigText}</div>
+            <div class="rim11-eta-clock">${clockPrefix} <strong>${next.passWindowLabel}</strong>${next.isTomorrow ? ' (mañana)' : ''}</div>
           </div>
         </div>
         <div class="rim11-eta-meta">
-          <span>Sale de Terminal: <strong>${next.departureTime} hs</strong> (+${next.offsetMin} min hasta esta parada)</span>
-          <span>Estimación experimental basada en horario y tramo vial</span>
+          <span>Sale de Terminal: <strong>${next.departureTime} hs</strong> (${offsetMeta})</span>
+          <span>${footNote}</span>
         </div>
         ${nextListHtml}
       </div>
@@ -1383,7 +1396,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       lineJoin: 'round'
     }).addTo(rim11LayerGroup);
 
-    // Flechas de direccion sobre el trazado para distinguir el sentido del circuito
     const arrows = Rim11Tracker.getDirectionArrows(rim11ActiveCircuit, 8);
     arrows.forEach(a => {
       const arrowIcon = L.divIcon({
@@ -1421,15 +1433,19 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       const stopArrivals = Rim11Tracker.getStopArrivals(stop, new Date());
+      const range = Rim11Tracker.getOffsetRange(stop.offsetMin);
+      const rangeText = range.minOffset === range.maxOffset
+        ? 'Salida Terminal'
+        : `+${range.minOffset} a ${range.maxOffset} min desde Terminal`;
       const nextInfo = stopArrivals.length
-        ? `<p style="margin:4px 0 6px;font-weight:700;color:#0f766e;">Próximo: ~${stopArrivals[0].estimatedPassTime} hs (${stopArrivals[0].waitLabel})</p>`
+        ? `<p style="margin:4px 0 6px;font-weight:700;color:#0f766e;">Próximo: ${stopArrivals[0].passWindowLabel} (${stopArrivals[0].waitLabel})</p>`
         : '';
 
       const kindText = stop.type === 'garita' ? 'Garita con techo' : (stop.type === 'terminal' ? 'Terminal' : 'Parada');
       const popupHtml = `
         <div class="popup-content">
           <h4>${stop.index + 1}. ${stop.name}</h4>
-          <p>${kindText} · +${stop.offsetMin} min desde Terminal (${stop.distKm} km)</p>
+          <p>${kindText} · ${rangeText} (${stop.distKm} km)</p>
           ${nextInfo}
           <button type="button" class="rim11-stop-popup-btn" onclick="window.selectRim11Stop('${stop.id}')">
             Elegir esta parada
@@ -1449,26 +1465,37 @@ document.addEventListener('DOMContentLoaded', async () => {
       }).addTo(rim11LayerGroup).bindPopup(popupHtml);
 
       if (isSelected) {
-        marker.bindTooltip(`${stop.name} (+${stop.offsetMin} min)`, { direction: 'top', offset: [0, -anchor[1]] });
+        const tipOffset = range.minOffset === range.maxOffset ? 'Salida' : `+${range.minOffset}–${range.maxOffset} min`;
+        marker.bindTooltip(`${stop.name} (${tipOffset})`, { direction: 'top', offset: [0, -anchor[1]] });
       }
     });
 
-    // Posicion estimada del colectivo si actualmente hay una unidad circulando segun horario
     const activeBuses = Rim11Tracker.getEstimatedActiveBuses(new Date());
     activeBuses.forEach(bus => {
       if (bus.circuitId !== rim11ActiveCircuit) return;
+      if (bus.corridor && bus.corridor.length >= 2) {
+        L.polyline(bus.corridor, {
+          color: '#f59e0b',
+          weight: 11,
+          opacity: 0.42,
+          lineCap: 'round',
+          lineJoin: 'round'
+        }).addTo(rim11LayerGroup);
+      }
       const busIcon = L.divIcon({
         className: 'custom-map-pin',
-        html: `<div style="width:28px;height:28px;border-radius:50%;background:#f59e0b;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;font-size:14px;">🚌</div>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 14]
+        html: '<div class="rim11-bus-zone-pin">🚌</div>',
+        iconSize: [34, 34],
+        iconAnchor: [17, 17]
       });
+      const zoneText = bus.slowStop.id === bus.fastStop.id
+        ? `Cerca de <strong>${bus.fastStop.name}</strong>`
+        : `Entre <strong>${bus.slowStop.name}</strong> y <strong>${bus.fastStop.name}</strong>`;
       L.marker([bus.lat, bus.lng], { icon: busIcon, zIndexOffset: 900 })
         .addTo(rim11LayerGroup)
-        .bindPopup(`<div class="popup-content"><h4>Colectivo estimado en ruta</h4><p>Salida ${bus.departureTime} hs (${bus.circuitLabel}) · Hace ${bus.elapsedMin} min</p><p>Hacia: <strong>${bus.nextStop.name}</strong></p></div>`);
+        .bindPopup(`<div class="popup-content"><h4>Zona estimada del colectivo</h4><p>Salida ${bus.departureTime} hs (${bus.circuitLabel}) · Hace ${bus.elapsedMin} min</p><p>Tramo probable: ${zoneText}</p><p style="font-size:0.74rem;opacity:0.75;margin-bottom:0;">Estimación horaria sin GPS a bordo; puede adelantarse o demorarse.</p></div>`);
     });
 
-    // Ubicacion del usuario + linea punteada hasta la parada mas cercana
     if (rim11UserGps) {
       const userIcon = L.divIcon({
         className: 'custom-map-pin',
@@ -1493,13 +1520,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const legend = document.getElementById('map-route-legend');
     if (legend) {
+      const slowDur = Rim11Tracker.getOffsetRange(circuit.durationMin).maxOffset;
       legend.innerHTML = `
         <span class="legend-item"><span class="legend-dot terminal"></span>Terminal</span>
         <span class="legend-item"><span class="legend-dot garita"></span>Garita con techo</span>
         <span class="legend-item"><span class="legend-dot parada"></span>Parada</span>
-        ${activeBuses.some(b => b.circuitId === rim11ActiveCircuit) ? '<span class="legend-item"><span class="legend-dot bus"></span>Colectivo estimado en ruta</span>' : ''}
+        ${activeBuses.some(b => b.circuitId === rim11ActiveCircuit) ? '<span class="legend-item"><span class="legend-dot bus"></span>Zona probable del cole (estimado)</span>' : ''}
         ${rim11UserGps ? '<span class="legend-item"><span class="legend-dot user"></span>Tu GPS</span>' : ''}
-        <span class="legend-item" style="margin-left:auto;color:var(--neutral-500);">Circuito: ${circuit.distanceKm} km · ~${circuit.durationMin} min</span>
+        <span class="legend-item" style="margin-left:auto;color:var(--neutral-500);">Circuito: ${circuit.distanceKm} km · ${circuit.durationMin} a ${slowDur} min aprox.</span>
       `;
       legend.style.display = 'flex';
     }

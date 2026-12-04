@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bondihora-v19';
+const CACHE_NAME = 'bondihora-v20';
 
 const STATIC_ASSETS = [
   '/',
